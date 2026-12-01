@@ -1,0 +1,28 @@
+name: devpulse
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_APP_NAME: DevPulse
+    image: devpulse:local
+    ports:
+      - '3000:3000'
+    env_file:
+      - .env.local
+    environment:
+      PORT: '3000'
+      HOSTNAME: '0.0.0.0'
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0: 1)).catch(() => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s

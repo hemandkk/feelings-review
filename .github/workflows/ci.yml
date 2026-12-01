@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: node scripts/scan-client-bundle.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  docker:
+    name: Docker health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build -t devpulse:ci .
+      - name: Start container
+        run: |
+          docker run -d --name devpulse \
+            -e APP_URL=http://localhost:3000 \
+            -e NEXT_PUBLIC_APP_NAME=DevPulse \
+            -e AUTH_MODE=mock \
+            -e SESSION_SECRET=ci-session-secret-value-32-characters \
+            -e MOCK_USER_EMAIL=demo@example.com \
+            -e MOCK_USER_PASSWORD=ci-password-12 \
+            -e AI_PROVIDER=mock \
+            -e GITHUB_MODE=offline \
+            -e LOG_LEVEL=silent \
+            -e MOOD_MOCK_LATENCY_MS=0 \
+            -p 3000:3000 \
+            devpulse:ci
+      - name: Wait for health
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs devpulse
+          exit 1
