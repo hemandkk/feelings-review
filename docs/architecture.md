@@ -23,6 +23,9 @@ Future database integration can be introduced if persistent user profiles, revie
 - Focus completion checkboxes live in page memory. Reloading the page clears them. The three starter tasks cannot be removed; tasks added in the form can.
 - Generated reviews stay in the TanStack Query mutation state for the current browser session.
 - The in-memory rate limiter is process-local. On Vercel it does not provide a global limit across serverless instances.
+- Pull request review uses a 60 second function limit, a browser wait of about 58 seconds, and a server budget of 45 seconds by default (`REVIEW_TIMEOUT_MS`, maximum 50 seconds). Approve, Comment, and Request changes are AI suggestions that need human verification. They are not GitHub review actions.
+- A GitHub token cannot be used to review a private repository. The API response must say the repository is public.
+- Sentry is installed and not initialized. Logs are JSON on stdout and omit secrets, cookies, mood text, and source code.
 
 ## Deployment shapes
 

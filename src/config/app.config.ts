@@ -29,11 +29,11 @@ export const APP_CONFIG = {
     maxCodeContextLength: 60_000,
     maxPatchCharacters: 4_000,
     maxSourceCharacters: 8_000,
-    externalRequestTimeoutMs: 8_000,
-    githubContentTimeoutMs: 4_000,
-    aiRequestTimeoutMs: 6_000,
-    reviewBudgetMs: 9_000,
-    prReviewMaxDurationSeconds: 10,
+    externalRequestTimeoutMs: 15_000,
+    githubContentTimeoutMs: 10_000,
+    reviewClientTimeoutMs: 58_000,
+    reviewBudgetMaxMs: 50_000,
+    prReviewMaxDurationSeconds: 60,
   },
 
   rateLimit: {

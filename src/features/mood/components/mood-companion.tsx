@@ -9,10 +9,12 @@ import { ApiError } from '@/lib/api/browser';
 
 export function MoodCompanion() {
   const [message, setMessage] = useState('');
+  const [submittedMessage, setSubmittedMessage] = useState('');
   const mutation = useMoodSuggestions();
   const suggestions = mutation.data?.suggestions ?? [];
 
   async function submit(nextMessage: string) {
+    setSubmittedMessage(nextMessage);
     await mutation.mutateAsync(nextMessage);
   }
 
@@ -85,7 +87,7 @@ export function MoodCompanion() {
             type="button"
             className="bg-ink text-paper mt-3 rounded-full px-4 py-2 text-sm"
             onClick={() => {
-              void submit(message).catch(() => undefined);
+              void submit(submittedMessage || message).catch(() => undefined);
             }}
           >
             Retry

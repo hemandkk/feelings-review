@@ -80,7 +80,8 @@ Vercel should build the Next.js app from GitHub. Do not point Vercel at the Dock
 | `GEMINI_MODEL`           | Required only for Gemini mode. Server-only.                                |
 | `GITHUB_TOKEN`           | Optional GitHub token. Server-only.                                        |
 | `GITHUB_MODE`            | `live` or labelled `offline` fixtures.                                     |
-| `GITHUB_API_BASE_URL`    | GitHub REST origin.                                                        |
+| `GITHUB_API_BASE_URL`    | GitHub REST origin. Must be `https`.                                       |
+| `REVIEW_TIMEOUT_MS`      | Review budget, 5000–50000. Default 45000.                                  |
 | `LOG_LEVEL`              | Pino level.                                                                |
 | `MOOD_MOCK_LATENCY_MS`   | Artificial mood latency, 0–5000.                                           |
 | `NEXT_PUBLIC_SENTRY_DSN` | Reserved. Sentry is not initialized.                                       |
@@ -89,8 +90,12 @@ There is no `DATABASE_URL`.
 
 ## Limitations
 
-- In-memory rate limits are best-effort and are not shared across Vercel serverless instances.
-- The review route allows 10 seconds so a Vercel Hobby project can deploy. Live Gemini reviews of large pull requests may need a higher platform limit or mock mode.
-- Generated reviews disappear on a full page reload. The product says they are not saved.
+- The architecture is database-free. There is no review history on the server. A review stays in the browser until the page is reloaded.
+- Authentication is one shared demo account. It is not a user directory.
+- Rate limits are in-memory and apply only to the current server process. They are not shared across Vercel instances and reset on restart.
+- `AI_PROVIDER=mock` returns a labelled demonstration review and does not call Gemini. `AI_PROVIDER=gemini` calls Gemini and does not fall back to the mock review when Gemini fails. `GITHUB_MODE=offline` is a labelled fixture. `GITHUB_MODE=live` reads public GitHub data.
+- Approve, Comment, and Request changes are AI recommendations. They are not GitHub review actions, and a person must verify the findings before acting on them.
+- The review function limit is 60 seconds. The browser waits about 58 seconds. `REVIEW_TIMEOUT_MS` defaults to 45 seconds and cannot be set above 50 seconds. A Vercel Hobby project that rejects a 60 second function should use mock mode.
+- Only public GitHub repositories are reviewed. Sentry is installed and not configured.
+- Docker and Vercel are separate deployment targets. Vercel builds the Next.js app. Docker runs the standalone image. CI does not deploy either one.
 - Dashboard figures are labelled demonstration data. They are not analytics.
-- Sentry and a distributed rate limiter are optional and not enabled.

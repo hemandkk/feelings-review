@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { APP_CONFIG } from '@/config/app.config';
 import { getServerEnv } from '@/config/env.server';
 import { createMockAiProvider } from '@/lib/ai/mock.provider';
 import type { AiProvider } from '@/lib/ai/types';
@@ -26,6 +25,6 @@ export async function getAiProvider(): Promise<AiProvider> {
   return createGeminiProvider({
     apiKey: env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL,
-    timeoutMs: APP_CONFIG.limits.aiRequestTimeoutMs,
+    timeoutMs: env.REVIEW_TIMEOUT_MS,
   });
 }

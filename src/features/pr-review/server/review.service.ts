@@ -13,6 +13,33 @@ import { AppError } from '@/lib/http/errors';
 const REVIEW_NOTICE =
   'This review exists only in the current browser session and is not saved on the server.';
 
+function restrictFindingPaths(review: ReviewOutput, files: string[]): ReviewOutput {
+  const allowed = new Set(files);
+  let removedPath = false;
+  const findings = review.findings.map((finding) => {
+    if (!finding.filePath || allowed.has(finding.filePath)) {
+      return finding;
+    }
+
+    removedPath = true;
+    const { filePath: _ignored, ...rest } = finding;
+    return rest;
+  });
+
+  if (!removedPath) {
+    return { ...review, findings };
+  }
+
+  return {
+    ...review,
+    findings,
+    limitations: [
+      ...review.limitations,
+      'A finding named a file that was not in the reviewed context, so that path was removed.',
+    ].slice(0, 8),
+  };
+}
+
 export type PullRequestReview = {
   provider: 'mock' | 'gemini';
   githubMode: 'live' | 'offline';
@@ -102,12 +129,18 @@ export async function createPullRequestReview(
   }));
   const context = buildReviewContext(contextFiles);
   const provider = dependencies.ai ?? (await getAiProvider());
-  const review = await provider.review({
-    pullRequestTitle: snapshot.title,
-    pullRequestUrl: parsed.url,
-    context: context.text,
-    truncated: context.truncated,
-  });
+  const review = restrictFindingPaths(
+    await provider.review(
+      {
+        pullRequestTitle: snapshot.title,
+        pullRequestUrl: parsed.url,
+        context: context.text,
+        truncated: context.truncated,
+      },
+      signalFor(APP_CONFIG.limits.reviewBudgetMaxMs),
+    ),
+    context.included,
+  );
 
   return {
     provider: provider.name,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { APP_CONFIG } from '@/config/app.config';
 import { shouldUseSecureCookie } from '@/lib/auth/cookie-policy';
 import { hasPermission, permissionsForRole } from '@/lib/auth/permissions';
 import { planFocus } from '@/features/focus/server/focus.service';
@@ -144,7 +145,23 @@ describe('review context', () => {
     expect(context.skipped).toContain('package-lock.json');
     expect(context.sourceFiles).toEqual(['src/parser.ts']);
     expect(context.text).toContain('10:');
+    expect(context.text).toContain('supplied diff is complete');
     expect(extractSurroundingSource(source, patch)).toContain('11:');
+  });
+
+  it('tells the model when the diff was truncated', () => {
+    const context = buildReviewContext([
+      {
+        filename: 'src/long.ts',
+        status: 'modified',
+        additions: 1,
+        deletions: 0,
+        patch: 'x'.repeat(APP_CONFIG.limits.maxPatchCharacters + 20),
+      },
+    ]);
+
+    expect(context.truncated).toBe(true);
+    expect(context.text).toContain('diff was truncated');
   });
 });
 

@@ -6,11 +6,13 @@ import { loginWithMockCredentials } from '@/features/auth/server/auth.service';
 import { sessionCookieOptions } from '@/lib/auth/session';
 import { AppError } from '@/lib/http/errors';
 import { clientAddress, enforceRateLimit } from '@/lib/http/rate-limit';
+import { assertSameOrigin } from '@/lib/http/origin';
 import { readJson, toErrorResponse } from '@/lib/http/responses';
 import { getLogger } from '@/lib/logger';
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
     const limit = enforceRateLimit(
       `login:${clientAddress(request)}`,
       APP_CONFIG.rateLimit.login.limit,
@@ -28,7 +30,10 @@ export async function POST(request: Request) {
 
     const body = loginSchema.parse(await readJson(request));
     const result = await loginWithMockCredentials(body.email, body.password);
-    const response = NextResponse.json({ user: result.user });
+    const response = NextResponse.json(
+      { user: result.user },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
 
     response.cookies.set({
       ...sessionCookieOptions(),

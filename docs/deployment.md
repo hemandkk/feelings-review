@@ -82,7 +82,11 @@ Production URL shape:
 https://<project>.vercel.app
 ```
 
-The pull request review route sets `maxDuration` to 10 seconds so a Hobby project can deploy. Each outbound GitHub or Gemini call also has its own timeout, and the review handler keeps a 9 second budget. A large public pull request plus Gemini can still exceed the Hobby function limit. Use `AI_PROVIDER=mock` on Hobby, or a plan that allows a higher duration, when live reviews time out.
+The pull request review route uses the default Node.js runtime. Next.js 16 rejects an explicit `runtime` export while `cacheComponents` is enabled. `maxDuration` is 60 seconds for Vercel Fluid Compute or a plan that allows that duration. `REVIEW_TIMEOUT_MS` defaults to 45000 and cannot exceed 50000. The browser waits about 58 seconds, so a controlled server timeout is returned before the function limit. A Hobby plan that rejects `maxDuration` above 10 seconds cannot host live Gemini reviews; use `AI_PROVIDER=mock` there. Only public GitHub repositories are reviewed, even when `GITHUB_TOKEN` is set. The token needs public repository read access only.
+
+The session cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `VERCEL=1` or `APP_URL` is `https`. `SameSite=Lax` sends the cookie on same-site requests from this app. Mutation bodies must be `application/json`. When the browser sends `Origin`, it must match the allowed origin. Requests without `Origin`, such as curl, are still accepted.
+
+On Vercel production, set `APP_URL` to the canonical `https` origin, for example `https://<project>.vercel.app`. An `http` production URL is rejected. Preview deployments keep that same `APP_URL`. Vercel sets `VERCEL_ENV=preview` and `VERCEL_URL` for each preview, and the app allows `https://$VERCEL_URL` as the mutation origin. Do not point a preview's `APP_URL` at a different site, and do not reuse a preview URL as the production origin.
 
 There is no database, blob store, cron job, or background worker to provision.
 

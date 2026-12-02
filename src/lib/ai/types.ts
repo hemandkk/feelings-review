@@ -28,5 +28,5 @@ export type ReviewPromptInput = {
 
 export type AiProvider = {
   name: AiProviderName;
-  review: (input: ReviewPromptInput) => Promise<ReviewOutput>;
+  review: (input: ReviewPromptInput, signal?: AbortSignal) => Promise<ReviewOutput>;
 };

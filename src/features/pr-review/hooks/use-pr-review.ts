@@ -2,6 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query';
 
+import { APP_CONFIG } from '@/config/app.config';
 import { postJson } from '@/lib/api/browser';
 import type { ReviewOutput } from '@/lib/ai/types';
 
@@ -32,6 +33,11 @@ export type PullRequestReviewResponse = {
 
 export function usePullRequestReview() {
   return useMutation({
-    mutationFn: (url: string) => postJson<PullRequestReviewResponse>('/api/pr-review', { url }),
+    mutationFn: (url: string) =>
+      postJson<PullRequestReviewResponse>(
+        '/api/pr-review',
+        { url },
+        APP_CONFIG.limits.reviewClientTimeoutMs,
+      ),
   });
 }
