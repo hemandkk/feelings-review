@@ -8,7 +8,7 @@ import { POST as focus } from '@/app/api/focus/plan/route';
 import { signSessionToken } from '@/lib/auth/session-token';
 import type { Session } from '@/lib/auth/constants';
 
-async function authCookie() {
+async function authCookie(options?: { secure?: boolean }) {
   const response = await login(
     new NextRequest('http://localhost:3000/api/auth/login', {
       method: 'POST',
@@ -24,7 +24,12 @@ async function authCookie() {
   const setCookie = response.headers.get('set-cookie') ?? '';
   expect(setCookie).toContain('devpulse_session=');
   expect(setCookie.toLowerCase()).toContain('httponly');
-  expect(setCookie.toLowerCase()).not.toContain('secure');
+  expect(setCookie.toLowerCase()).toContain('samesite=lax');
+  if (options?.secure) {
+    expect(setCookie.toLowerCase()).toContain('secure');
+  } else {
+    expect(setCookie.toLowerCase()).not.toContain('secure');
+  }
   return setCookie.split(';')[0] ?? '';
 }
 
@@ -135,5 +140,66 @@ describe('protected feature routes', () => {
 
     expect(response.status).toBe(200);
     expect(body.plan.blocks[0]?.title).toBe('Write notes');
+  });
+
+  it('rejects a foreign origin and a non-JSON mutation body', async () => {
+    const cookie = await authCookie();
+    const foreign = await mood(
+      new NextRequest('http://localhost:3000/api/mood/suggestions', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie,
+          origin: 'https://evil.example',
+        },
+        body: JSON.stringify({ message: 'I am exhausted' }),
+      }),
+    );
+
+    expect(foreign.status).toBe(403);
+
+    const text = await mood(
+      new NextRequest('http://localhost:3000/api/mood/suggestions', {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain', cookie },
+        body: 'I am exhausted',
+      }),
+    );
+
+    expect(text.status).toBe(400);
+  });
+
+  it('allows the Vercel preview origin while APP_URL stays on production', async () => {
+    process.env.VERCEL_ENV = 'preview';
+    process.env.VERCEL_URL = 'devpulse-git-preview.vercel.app';
+    process.env.APP_URL = 'https://devpulse.example';
+    const { clearServerEnvCache } = await import('@/config/env.server');
+    clearServerEnvCache();
+
+    const cookie = await authCookie({ secure: true });
+    const response = await mood(
+      new NextRequest('http://localhost:3000/api/mood/suggestions', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie,
+          origin: 'https://devpulse-git-preview.vercel.app',
+        },
+        body: JSON.stringify({ message: 'I am exhausted' }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+  });
+});
+
+describe('production configuration', () => {
+  it('rejects an http APP_URL on Vercel production', async () => {
+    process.env.VERCEL_ENV = 'production';
+    process.env.APP_URL = 'http://devpulse.example';
+    const { clearServerEnvCache, getServerEnv } = await import('@/config/env.server');
+    clearServerEnvCache();
+
+    expect(() => getServerEnv()).toThrow(/APP_URL/);
   });
 });

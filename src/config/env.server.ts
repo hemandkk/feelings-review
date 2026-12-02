@@ -37,6 +37,14 @@ const serverEnvSchema = z
 
     GITHUB_API_BASE_URL: z.url().default('https://api.github.com'),
 
+    REVIEW_TIMEOUT_MS: z.preprocess((value) => {
+      if (value === undefined || value === '') {
+        return 45_000;
+      }
+
+      return value;
+    }, z.coerce.number().int().min(5_000).max(50_000)),
+
     MOOD_MOCK_LATENCY_MS: z.preprocess((value) => {
       if (value === undefined || value === '') {
         return 600;
@@ -50,6 +58,10 @@ const serverEnvSchema = z
       .default('info'),
 
     VERCEL: z.string().optional(),
+
+    VERCEL_ENV: z.enum(['production', 'preview', 'development']).optional(),
+
+    VERCEL_URL: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   })
   .superRefine((env, ctx) => {
     if (env.AI_PROVIDER === 'gemini') {
@@ -66,6 +78,50 @@ const serverEnvSchema = z
           code: 'custom',
           path: ['GEMINI_MODEL'],
           message: 'Gemini model is required',
+        });
+      }
+    }
+
+    let githubApi: URL;
+
+    try {
+      githubApi = new URL(env.GITHUB_API_BASE_URL);
+    } catch {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GITHUB_API_BASE_URL'],
+        message: 'GitHub API base URL is invalid',
+      });
+      return;
+    }
+
+    if (githubApi.protocol !== 'https:' || githubApi.username || githubApi.password) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GITHUB_API_BASE_URL'],
+        message: 'GitHub API base URL must be https and must not include credentials',
+      });
+    }
+
+    if (env.VERCEL_ENV === 'production') {
+      let appUrl: URL;
+
+      try {
+        appUrl = new URL(env.APP_URL);
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['APP_URL'],
+          message: 'APP_URL is invalid',
+        });
+        return;
+      }
+
+      if (appUrl.protocol !== 'https:') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['APP_URL'],
+          message: 'Production APP_URL must be the https canonical origin',
         });
       }
     }

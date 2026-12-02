@@ -18,6 +18,8 @@ beforeEach(async () => {
   delete process.env.GEMINI_MODEL;
   delete process.env.GITHUB_TOKEN;
   delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
+  delete process.env.VERCEL_URL;
 
   const env = await import('@/config/env.server');
   env.clearServerEnvCache();

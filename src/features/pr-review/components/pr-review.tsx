@@ -201,8 +201,9 @@ function Recommendation({ recommendation }: { recommendation: ReviewOutput['reco
 
   return (
     <section className={`rounded-3xl border p-5 ${style.className}`}>
-      <h2 className="text-sm font-medium tracking-wide uppercase">Recommendation</h2>
+      <h2 className="text-sm font-medium tracking-wide uppercase">AI recommendation</h2>
       <p className="mt-2 text-2xl font-semibold">{style.label}</p>
+      <p className="mt-2 text-sm">This is a model suggestion, not a GitHub review action.</p>
     </section>
   );
 }

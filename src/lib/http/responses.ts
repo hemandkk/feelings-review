@@ -1,13 +1,27 @@
+import { unstable_rethrow } from 'next/navigation';
 import { ZodError } from 'zod';
 
 import { AppError, isAppError } from '@/lib/http/errors';
 import { getLogger } from '@/lib/logger';
 
+const BODY_LIMIT_BYTES = 64_000;
+
 export function jsonError(message: string, status: number, code: string, headers?: HeadersInit) {
-  return Response.json({ message, code }, { status, headers });
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set('Cache-Control', 'private, no-store');
+  return Response.json({ message, code }, { status, headers: responseHeaders });
+}
+
+export function jsonNoStore(data: unknown, status = 200): Response {
+  return Response.json(data, {
+    status,
+    headers: { 'Cache-Control': 'private, no-store' },
+  });
 }
 
 export function toErrorResponse(error: unknown): Response {
+  unstable_rethrow(error);
+
   if (error instanceof ZodError) {
     return jsonError('The request is invalid.', 400, 'invalid_request');
   }
@@ -35,9 +49,25 @@ export async function readJson(request: Request): Promise<unknown> {
     throw new AppError('Request body must be JSON.', 400, 'invalid_json');
   }
 
+  const declaredLength = Number(request.headers.get('content-length') ?? '0');
+
+  if (Number.isFinite(declaredLength) && declaredLength > BODY_LIMIT_BYTES) {
+    throw new AppError('The request body is too large.', 413, 'payload_too_large');
+  }
+
   try {
-    return await request.json();
-  } catch {
+    const text = await request.text();
+
+    if (text.length > BODY_LIMIT_BYTES) {
+      throw new AppError('The request body is too large.', 413, 'payload_too_large');
+    }
+
+    return JSON.parse(text) as unknown;
+  } catch (error) {
+    if (isAppError(error)) {
+      throw error;
+    }
+
     throw new AppError('Request body must be JSON.', 400, 'invalid_json');
   }
 }

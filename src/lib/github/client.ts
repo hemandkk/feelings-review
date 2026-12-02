@@ -48,6 +48,10 @@ export function createGitHubClient(options: GitHubClientOptions) {
         `/repos/${owner}/${repo}/pulls/${number}`,
         signal,
       );
+
+      await assertPublicRepository(fetcher, options, pull.base?.repo, owner, repo, signal);
+      await assertPublicRepository(fetcher, options, pull.head?.repo, owner, repo, signal);
+
       const files = await requestJson<RawFile[]>(
         fetcher,
         options,
@@ -131,12 +135,30 @@ async function requestJson<T>(
   let response: Response;
 
   try {
-    response = await fetcher(`${options.baseUrl}${path}`, {
+    const target = new URL(
+      path,
+      options.baseUrl.endsWith('/') ? options.baseUrl : `${options.baseUrl}/`,
+    );
+    const allowed = new URL(options.baseUrl);
+
+    if (target.protocol !== 'https:' || target.host !== allowed.host) {
+      throw new AppError(
+        'The GitHub request target is not allowed.',
+        500,
+        'github_target_rejected',
+      );
+    }
+
+    response = await fetcher(target, {
       headers: githubHeaders(options.token),
       signal,
       cache: 'no-store',
     });
   } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+
     if (isTimeoutError(error)) {
       throw new AppError('GitHub did not respond before the timeout.', 504, 'github_timeout');
     }
@@ -171,6 +193,67 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
+async function assertPublicRepository(
+  fetcher: typeof fetch,
+  options: GitHubClientOptions,
+  repo: RawRepo | undefined,
+  fallbackOwner: string,
+  fallbackName: string,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!repo) {
+    throw new AppError(
+      'GitHub did not confirm that both repositories in this pull request are public.',
+      403,
+      'github_visibility_unconfirmed',
+    );
+  }
+
+  if (repo.private === true) {
+    throw privateRepositoryError();
+  }
+
+  if (repo.private === false) {
+    return;
+  }
+
+  const { owner, name } = repositoryCoordinates(repo, fallbackOwner, fallbackName);
+  const details = await requestJson<RawRepo>(fetcher, options, `/repos/${owner}/${name}`, signal);
+
+  if (details.private !== false) {
+    throw new AppError(
+      'GitHub did not confirm that this repository is public. Only public repositories can be reviewed.',
+      403,
+      'github_visibility_unconfirmed',
+    );
+  }
+}
+
+function repositoryCoordinates(
+  repo: RawRepo,
+  fallbackOwner: string,
+  fallbackName: string,
+): { owner: string; name: string } {
+  const [fullOwner, fullName] = repo.full_name?.split('/') ?? [];
+
+  if (fullOwner && fullName) {
+    return { owner: fullOwner, name: fullName };
+  }
+
+  return {
+    owner: repo.owner?.login ?? fallbackOwner,
+    name: repo.name ?? fallbackName,
+  };
+}
+
+function privateRepositoryError(): AppError {
+  return new AppError(
+    'That pull request is in a private repository. Only public GitHub repositories can be reviewed.',
+    403,
+    'github_private_repository',
+  );
+}
+
 function githubHeaders(token?: string): HeadersInit {
   return {
     Accept: 'application/vnd.github+json',
@@ -189,8 +272,15 @@ type RawPull = {
   additions?: number;
   deletions?: number;
   user?: { login?: string };
-  base?: { ref?: string };
-  head?: { ref?: string; sha?: string };
+  base?: { ref?: string; repo?: RawRepo };
+  head?: { ref?: string; sha?: string; repo?: RawRepo };
+};
+
+type RawRepo = {
+  private?: boolean;
+  full_name?: string;
+  name?: string;
+  owner?: { login?: string };
 };
 
 type RawFile = {

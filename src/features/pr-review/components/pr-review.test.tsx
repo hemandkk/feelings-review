@@ -99,9 +99,10 @@ describe('Pull request review presentation', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Review pull request' }));
 
-    const recommendation = await screen.findByRole('heading', { name: 'Recommendation' });
+    const recommendation = await screen.findByRole('heading', { name: 'AI recommendation' });
     expect(recommendation.closest('section')).toHaveClass('bg-ok-bg', 'text-ok');
     expect(screen.getByText('Approve')).toBeInTheDocument();
+    expect(screen.getByText(/not a GitHub review action/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Summary' })).toBeInTheDocument();
     expect(screen.getByText('This pull request adds CSS support.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Findings' })).toBeInTheDocument();

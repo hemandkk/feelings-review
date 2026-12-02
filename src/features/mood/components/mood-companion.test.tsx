@@ -89,13 +89,49 @@ describe('Mood companion UI', () => {
     await user.click(screen.getByRole('button', { name: /preview error state/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not answer/i);
+  });
 
-    const field = screen.getByLabelText(/how is the work feeling/i);
-    await user.clear(field);
-    await user.type(field, 'I am stuck on a bug');
+  it('retries the last submitted message after a real HTTP error', async () => {
+    const bodies: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { message: string };
+        bodies.push(body.message);
+
+        if (bodies.length === 1) {
+          return Response.json(
+            {
+              message: 'The mood companion could not prepare suggestions.',
+              code: 'mood_unavailable',
+            },
+            { status: 503 },
+          );
+        }
+
+        return Response.json({
+          persisted: false,
+          suggestions: [
+            { id: 'a', title: 'Reproduce it', detail: 'Smaller', action: 'One input' },
+            { id: 'b', title: 'Explain it', detail: 'Aloud', action: 'Walk through' },
+            { id: 'c', title: 'Switch tasks', detail: 'Timer', action: '25 minutes' },
+          ],
+        });
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderWithQuery(<MoodCompanion />);
+    await user.type(screen.getByLabelText(/how is the work feeling/i), 'I am stuck on a bug');
+    await user.click(screen.getByRole('button', { name: /get three suggestions/i }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/how is the work feeling/i));
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByRole('heading', { name: 'Reproduce it' })).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(bodies).toEqual(['I am stuck on a bug', 'I am stuck on a bug']);
   });
 });

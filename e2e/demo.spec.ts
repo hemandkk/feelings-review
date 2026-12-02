@@ -21,14 +21,39 @@ test('demo user can use mood, focus, and the labelled offline review', async ({ 
   await expect(page.getByText(/not calculated from your activity/i)).toBeVisible();
 
   await page.getByRole('link', { name: 'Mood Companion' }).click();
+  const moodBodies: string[] = [];
+  await page.route('**/api/mood/suggestions', async (route) => {
+    const payload = route.request().postDataJSON() as { message?: string };
+    moodBodies.push(payload.message ?? '');
+
+    if (moodBodies.length === 1) {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          message: 'The mood companion could not prepare suggestions.',
+          code: 'mood_unavailable',
+        }),
+      });
+      return;
+    }
+
+    await route.fallback();
+  });
   await page.getByLabel(/how is the work feeling/i).fill('I am stuck on a bug');
   await page.getByRole('button', { name: /get three suggestions/i }).click();
+  await expect(page.getByText(/could not prepare suggestions/i)).toBeVisible();
+  await page.getByLabel(/how is the work feeling/i).fill('edited after the failure');
+  await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
+  expect(moodBodies.slice(0, 2)).toEqual(['I am stuck on a bug', 'I am stuck on a bug']);
 
   await page.getByRole('button', { name: /preview error state/i }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText(/could not answer/i)).toBeVisible();
   await page.getByLabel(/how is the work feeling/i).fill('I need focus');
   await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText(/could not answer/i)).toBeVisible();
+  await page.getByRole('button', { name: /get three suggestions/i }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
 
   await page.getByRole('link', { name: 'Focus Planner' }).click();
@@ -57,5 +82,7 @@ test('demo user can use mood, focus, and the labelled offline review', async ({ 
   await page.getByRole('button', { name: 'Review pull request' }).click();
   await expect(page.getByText('Offline GitHub demonstration')).toBeVisible();
   await expect(page.getByText('Mock AI demonstration', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AI recommendation' })).toBeVisible();
+  await expect(page.getByText(/not a GitHub review action/i)).toBeVisible();
   await expect(page.getByText(/not permanently saved/i).first()).toBeVisible();
 });
