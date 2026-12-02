@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { LogoutButton } from '@/components/logout-button';
+import { PrimaryNav } from '@/components/primary-nav';
 import { APP_CONFIG } from '@/config/app.config';
 import type { Session } from '@/lib/auth/constants';
 
@@ -21,17 +22,7 @@ export function AppShell({ user, children }: { user: Session; children: React.Re
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <nav aria-label="Primary" className="flex flex-wrap gap-1">
-              {APP_CONFIG.navigation.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="text-ink hover:bg-paper rounded-full px-3 py-1.5 text-sm"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+            <PrimaryNav />
             <LogoutButton />
           </div>
         </div>
