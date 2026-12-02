@@ -3,19 +3,47 @@
 import { useState } from 'react';
 
 import { usePullRequestReview } from '@/features/pr-review/hooks/use-pr-review';
+import type { ReviewOutput } from '@/lib/ai/types';
 import { ApiError } from '@/lib/api/browser';
+import { describePullRequestUrl } from '@/lib/github/url';
 
 const SEVERITY_STYLE = {
   low: 'bg-paper text-ink',
-  medium: 'bg-accent/15 text-ink',
+  medium: 'bg-warn-bg text-warn',
   high: 'bg-danger/15 text-danger',
   critical: 'bg-danger text-accent-ink',
 } as const;
 
+const RECOMMENDATION_STYLE: Record<
+  ReviewOutput['recommendation'],
+  { label: string; className: string }
+> = {
+  approve: {
+    label: 'Approve',
+    className: 'border-ok/40 bg-ok-bg text-ok',
+  },
+  comment: {
+    label: 'Comment',
+    className: 'border-warn/40 bg-warn-bg text-warn',
+  },
+  request_changes: {
+    label: 'Request changes',
+    className: 'border-danger/40 bg-danger/15 text-danger',
+  },
+};
+
 export function PullRequestReview() {
   const [url, setUrl] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const mutation = usePullRequestReview();
   const result = mutation.data;
+  const alertMessage =
+    formError ??
+    (mutation.isError
+      ? mutation.error instanceof ApiError
+        ? mutation.error.message
+        : 'The review request failed.'
+      : null);
 
   return (
     <div className="space-y-6">
@@ -23,6 +51,15 @@ export function PullRequestReview() {
         className="space-y-3"
         onSubmit={(event) => {
           event.preventDefault();
+          const problem = describePullRequestUrl(url);
+
+          if (problem) {
+            mutation.reset();
+            setFormError(problem);
+            return;
+          }
+
+          setFormError(null);
           void mutation.mutateAsync(url).catch(() => undefined);
         }}
       >
@@ -58,23 +95,21 @@ export function PullRequestReview() {
         </p>
       ) : null}
 
-      {mutation.isError ? (
+      {alertMessage ? (
         <div role="alert" className="border-danger/30 bg-danger/10 rounded-2xl border p-4">
           <p className="font-medium">The review did not finish.</p>
-          <p className="mt-1 text-sm">
-            {mutation.error instanceof ApiError
-              ? mutation.error.message
-              : 'The review request failed.'}
-          </p>
-          <button
-            type="button"
-            className="bg-ink text-paper mt-3 rounded-full px-4 py-2 text-sm"
-            onClick={() => {
-              void mutation.mutateAsync(url).catch(() => undefined);
-            }}
-          >
-            Retry
-          </button>
+          <p className="mt-1 text-sm">{alertMessage}</p>
+          {formError ? null : (
+            <button
+              type="button"
+              className="bg-ink text-paper mt-3 rounded-full px-4 py-2 text-sm"
+              onClick={() => {
+                void mutation.mutateAsync(url).catch(() => undefined);
+              }}
+            >
+              Retry
+            </button>
+          )}
         </div>
       ) : null}
 
@@ -96,10 +131,6 @@ export function PullRequestReview() {
               {result.pullRequest.headRef} · {result.pullRequest.changedFiles} files · +
               {result.pullRequest.additions} / -{result.pullRequest.deletions}
             </p>
-            <p className="mt-4 text-sm leading-6">{result.review.summary}</p>
-            <p className="mt-3 text-sm font-medium">
-              Recommendation: {result.review.recommendation.replaceAll('_', ' ')}
-            </p>
             <p className="text-muted mt-3 text-sm">{result.notice}</p>
             {result.githubMode === 'offline' ? (
               <p className="bg-paper mt-3 rounded-xl px-3 py-2 text-sm">
@@ -109,7 +140,18 @@ export function PullRequestReview() {
             ) : null}
           </div>
 
-          <div className="grid gap-3">
+          <Recommendation recommendation={result.review.recommendation} />
+
+          <section className="border-line bg-card rounded-3xl border p-5">
+            <h2 className="text-lg font-semibold">Summary</h2>
+            <p className="mt-3 text-sm leading-6">{result.review.summary}</p>
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold">Findings</h2>
+            {result.review.findings.length === 0 ? (
+              <p className="text-muted text-sm">No findings were returned.</p>
+            ) : null}
             {result.review.findings.map((finding) => (
               <article
                 key={`${finding.title}-${finding.evidence}`}
@@ -131,7 +173,7 @@ export function PullRequestReview() {
                 </p>
               </article>
             ))}
-          </div>
+          </section>
 
           <div className="border-line bg-card rounded-2xl border p-4">
             <h3 className="font-semibold">Limitations</h3>
@@ -151,5 +193,16 @@ export function PullRequestReview() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function Recommendation({ recommendation }: { recommendation: ReviewOutput['recommendation'] }) {
+  const style = RECOMMENDATION_STYLE[recommendation];
+
+  return (
+    <section className={`rounded-3xl border p-5 ${style.className}`}>
+      <h2 className="text-sm font-medium tracking-wide uppercase">Recommendation</h2>
+      <p className="mt-2 text-2xl font-semibold">{style.label}</p>
+    </section>
   );
 }

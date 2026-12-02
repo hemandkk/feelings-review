@@ -4,7 +4,7 @@ import { shouldUseSecureCookie } from '@/lib/auth/cookie-policy';
 import { hasPermission, permissionsForRole } from '@/lib/auth/permissions';
 import { planFocus } from '@/features/focus/server/focus.service';
 import { buildMoodSuggestions, detectMoodCategory } from '@/features/mood/server/mood.provider';
-import { parsePullRequestUrl } from '@/lib/github/url';
+import { describePullRequestUrl, parsePullRequestUrl } from '@/lib/github/url';
 import {
   buildReviewContext,
   extractSurroundingSource,
@@ -90,6 +90,31 @@ describe('GitHub pull request URLs', () => {
     expect(parsePullRequestUrl('https://github.com/vercel/next.js/pull/123/files')).toBeNull();
     expect(parsePullRequestUrl('http://github.com/vercel/next.js/pull/123')).toBeNull();
     expect(parsePullRequestUrl('https://gitlab.com/vercel/next.js/pull/123')).toBeNull();
+  });
+
+  it('explains why a link cannot be reviewed', () => {
+    expect(describePullRequestUrl('https://github.com/vercel/next.js/pull/123')).toBeNull();
+    expect(describePullRequestUrl('')).toBe('Enter a public GitHub pull request URL.');
+    expect(describePullRequestUrl('not a url')).toMatch(/not a valid URL/);
+    expect(describePullRequestUrl('http://github.com/vercel/next.js/pull/123')).toMatch(/https:/);
+    expect(describePullRequestUrl('https://gitlab.com/vercel/next.js/pull/123')).toMatch(
+      /not on github.com/,
+    );
+    expect(describePullRequestUrl('https://www.github.com/vercel/next.js/pull/123')).toMatch(
+      /Remove www/,
+    );
+    expect(describePullRequestUrl('https://github.com/vercel/next.js/issues/123')).toMatch(
+      /issue, not a pull request/,
+    );
+    expect(describePullRequestUrl('https://github.com/vercel/next.js/pulls')).toMatch(
+      /pull request list/,
+    );
+    expect(describePullRequestUrl('https://github.com/vercel/next.js/pull/123/files')).toMatch(
+      /extra path/,
+    );
+    expect(describePullRequestUrl('https://github.com/vercel/next.js')).toMatch(
+      /not a pull request/,
+    );
   });
 });
 

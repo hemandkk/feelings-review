@@ -146,7 +146,7 @@ async function requestJson<T>(
 
   if (response.status === 404) {
     throw new AppError(
-      'That pull request was not found. It may be private, or the URL may be wrong.',
+      'GitHub could not find that pull request. Private repositories are not supported, and the pull request number may be wrong.',
       404,
       'github_not_found',
     );

@@ -7,7 +7,7 @@ import type { AiProvider, ReviewOutput } from '@/lib/ai/types';
 import { getAiProvider } from '@/lib/ai/provider';
 import type { Session } from '@/lib/auth/constants';
 import { hasPermission } from '@/lib/auth/permissions';
-import { parsePullRequestUrl } from '@/lib/github/url';
+import { describePullRequestUrl, parsePullRequestUrl } from '@/lib/github/url';
 import { AppError } from '@/lib/http/errors';
 
 const REVIEW_NOTICE =
@@ -52,10 +52,15 @@ export async function createPullRequestReview(
     throw new AppError('You do not have access to this operation.', 403, 'forbidden');
   }
 
+  const urlProblem = describePullRequestUrl(url);
   const parsed = parsePullRequestUrl(url);
 
-  if (!parsed) {
-    throw new AppError('Enter a public GitHub pull request URL.', 400, 'invalid_pull_request_url');
+  if (urlProblem || !parsed) {
+    throw new AppError(
+      urlProblem ?? 'Enter a public GitHub pull request URL.',
+      400,
+      'invalid_pull_request_url',
+    );
   }
 
   const signalFor = dependencies.signalFor ?? ((capMs: number) => AbortSignal.timeout(capMs));
